@@ -6,14 +6,16 @@ import queue
 import threading
 import tkinter as tk
 from tkinter import filedialog,messagebox,ttk
+import customtkinter as ctk
 
 import numpy as np
 from PIL import Image,ImageTk
 
-from downloader import Cancelled,load_source
+from downloader import Cancelled,load_source,VERSION
 from editor_io import read_image,save_export
 from projection import footprint,make_frame,render
 from selection_canvas import SelectionCanvas
+import ui_theme as ui
 
 
 ASPECTS={'1:1 · 정사각형':1.,'4:3 · 사진':4/3,'3:2 · 사진':1.5,'16:9 · 와이드':16/9,'2:1 · 와이드':2.,'2.35:1 · 시네마':2.35,'2.5:1 · 파노라마 사진':2.5}
@@ -26,59 +28,80 @@ class App:
         self.image=None;self.source={};self.preview_pixels=None;self.frame=None;self.preview_photo=None
         self.preview_generation=0;self.preview_cancel=threading.Event();self.preview_timer=None;self.preview_ready=False
         self.pool=ThreadPoolExecutor(max_workers=1);self.preview_future=None
-        root.title('Street View Photo Studio');root.geometry('1440x1360');root.minsize(1180,1160)
-        root.configure(bg='#101925');root.protocol('WM_DELETE_WINDOW',self.close)
-        style=ttk.Style();style.theme_use('clam')
-        style.configure('.',font=('맑은 고딕',10),background='#172334',foreground='#e6eef7')
-        style.configure('TFrame',background='#101925');style.configure('TLabel',background='#101925')
-        style.configure('Muted.TLabel',foreground='#a7b9cd');style.configure('Title.TLabel',font=('맑은 고딕',18,'bold'))
-        style.configure('TButton',padding=(12,8),background='#273b52');style.map('TButton',background=[('active','#34516f')])
-        style.configure('Primary.TButton',font=('맑은 고딕',11,'bold'),background='#227ac8',padding=(14,12))
-        style.map('Primary.TButton',background=[('active','#3295e9'),('disabled','#273b52')])
-        style.configure('TEntry',fieldbackground='#203147',insertcolor='white',padding=7)
-        style.configure('TCombobox',fieldbackground='#203147',background='#273b52',padding=5)
-        style.map('TCombobox',fieldbackground=[('readonly','#203147')],foreground=[('readonly','#e6eef7')])
-        outer=ttk.Frame(root,padding=22);outer.pack(fill='both',expand=True);outer.columnconfigure(0,weight=1)
-        ttk.Label(outer,text='스트리트뷰 → 원하는 구도의 사진',style='Title.TLabel').grid(row=0,column=0,sticky='w',pady=(0,12))
-        links=ttk.Frame(outer);links.grid(row=1,column=0,sticky='ew');links.columnconfigure(0,weight=1)
+        root.title('Street View Photo Studio');root.configure(fg_color=ui.BG);root.protocol('WM_DELETE_WINDOW',self.close)
+        scale=root._get_window_scaling()
+        width=min(1440,max(1000,int(root.winfo_screenwidth()/scale)-60))
+        height=min(1080,max(620,int(root.winfo_screenheight()/scale)-100))
+        root.geometry(f'{width}x{height}');root.minsize(1000,620)
+        outer=ctk.CTkFrame(root,fg_color='transparent');outer.pack(fill='both',expand=True,padx=24,pady=20)
+        outer.columnconfigure(0,weight=1);outer.rowconfigure(2,weight=1)
+        header=ctk.CTkFrame(outer,fg_color='transparent');header.grid(row=0,column=0,sticky='ew',pady=(0,16));header.columnconfigure(1,weight=1)
+        ctk.CTkLabel(header,text='SV',width=44,height=44,corner_radius=13,fg_color=ui.PRIMARY,text_color='white',font=ui.font(18,True)).grid(row=0,column=0,rowspan=2,padx=(0,12))
+        ui.label(header,'Street View Photo Studio',size=21,bold=True).grid(row=0,column=1,sticky='w')
+        ui.label(header,'거리의 한 장면을, 원하는 구도의 사진으로.',muted=True).grid(row=1,column=1,sticky='w')
+        ctk.CTkLabel(header,text=f'v{VERSION}',font=ui.font(12),text_color=ui.PRIMARY,fg_color=ui.TINT,corner_radius=8,width=68,height=28).grid(row=0,column=2,rowspan=2)
+        links=ctk.CTkFrame(outer,fg_color=ui.SURFACE,corner_radius=16);links.grid(row=1,column=0,sticky='ew',pady=(0,16));links.columnconfigure(0,weight=1)
+        ui.label(links,'스트리트뷰 링크',bold=True).grid(row=0,column=0,sticky='w',padx=16,pady=(12,4))
+        ui.label(links,'원본 품질',muted=True).grid(row=0,column=1,sticky='w',padx=8,pady=(12,4))
         self.url=tk.StringVar(value=initial_url)
-        self.entry=ttk.Entry(links,textvariable=self.url);self.entry.grid(row=0,column=0,sticky='ew')
-        self.load_button=ttk.Button(links,text='링크로 불러오기',command=self.load_link);self.load_button.grid(row=0,column=1,padx=(8,0))
-        options=ttk.Frame(outer);options.grid(row=2,column=0,sticky='ew',pady=10);options.columnconfigure(3,weight=1)
-        ttk.Label(options,text='원본 품질').grid(row=0,column=0,padx=(0,8))
-        self.quality=ttk.Combobox(options,values=['빠르게 (3)','표준 (4)','최대 (5)'],state='readonly',width=12);self.quality.set('표준 (4)');self.quality.grid(row=0,column=1)
-        ttk.Label(options,text='좌우 회전').grid(row=0,column=2,padx=(22,8))
-        self.rotation=ttk.Scale(options,from_=0,to=360,command=self.rotate);self.rotation.grid(row=0,column=3,sticky='ew')
-        self.rotation_label=ttk.Label(options,text='0°',width=5);self.rotation_label.grid(row=0,column=4,padx=8)
-        self.reset_button=ttk.Button(options,text='영역 다시 선택',command=lambda:self.canvas.reset());self.reset_button.grid(row=0,column=5,padx=(0,8))
-        self.status=tk.StringVar(value='링크로 불러온 뒤, 사진 위에서 드래그해 원하는 영역을 선택하세요.')
-        ttk.Label(outer,textvariable=self.status,wraplength=1300).grid(row=3,column=0,sticky='w',pady=(0,7))
-        self.bar=ttk.Progressbar(outer,maximum=100);self.bar.grid(row=4,column=0,sticky='ew',pady=(0,10))
-        self.canvas=SelectionCanvas(outer,self.selection_changed);self.canvas.grid(row=5,column=0,sticky='nsew');outer.rowconfigure(5,weight=3,minsize=350)
-        self.selection_info=tk.StringVar(value='청록색 박스: 선택 영역 · 금색 테두리: 보정 후 실제 저장 범위')
-        ttk.Label(outer,textvariable=self.selection_info,style='Muted.TLabel').grid(row=6,column=0,sticky='w',pady=8)
-        bottom=ttk.Frame(outer);bottom.grid(row=7,column=0,sticky='nsew');bottom.columnconfigure(1,weight=1);bottom.rowconfigure(0,weight=1);outer.rowconfigure(7,weight=2,minsize=265)
-        tools=ttk.Frame(bottom,padding=(0,0,18,0));tools.grid(row=0,column=0,sticky='nsw')
-        ttk.Label(tools,text='사진 화면비').grid(row=0,column=0,sticky='w')
-        self.aspect=ttk.Combobox(tools,values=list(ASPECTS),state='readonly',width=25);self.aspect.set('16:9 · 와이드');self.aspect.grid(row=1,column=0,sticky='ew',pady=(5,10));self.aspect.bind('<<ComboboxSelected>>',self.change_aspect)
-        self.projection=ttk.Combobox(tools,values=list(PROJECTIONS),state='readonly',width=25);self.projection.set('일반 사진 · 직선 유지');self.projection.grid(row=2,column=0,sticky='ew');self.projection.bind('<<ComboboxSelected>>',lambda event:self.selection_changed())
-        resolution=ttk.Frame(tools);resolution.grid(row=3,column=0,sticky='ew',pady=(10,10))
-        ttk.Label(resolution,text='최대 너비').pack(side='left')
-        self.width=ttk.Combobox(resolution,values=['1920px','3840px','원본 세부 유지'],state='readonly',width=14);self.width.set('3840px');self.width.pack(side='right');self.width.bind('<<ComboboxSelected>>',lambda event:self.selection_changed())
-        self.save_photo=ttk.Button(tools,text='선택 영역 사진 저장',style='Primary.TButton',command=self.save_clip,state='disabled');self.save_photo.grid(row=4,column=0,sticky='ew',pady=(0,12))
-        cubes=ttk.Frame(tools);cubes.grid(row=5,column=0,sticky='ew')
-        self.cube_size=ttk.Combobox(cubes,values=['1024px','1280px','2048px'],state='readonly',width=9);self.cube_size.set('1280px');self.cube_size.pack(side='left')
-        self.save_cube=ttk.Button(cubes,text='큐브맵 6면 저장',command=self.save_cubemap,state='disabled');self.save_cube.pack(side='right')
-        ttk.Label(tools,text='큐브맵은 불러온 원본 전체를 사용합니다.',style='Muted.TLabel').grid(row=6,column=0,sticky='w',pady=(8,0))
-        self.preview=tk.Canvas(bottom,bg='#0b1320',highlightthickness=1,highlightbackground='#314459');self.preview.grid(row=0,column=1,sticky='nsew')
+        self.entry=ctk.CTkEntry(links,textvariable=self.url,height=42,corner_radius=10,font=ui.font(),fg_color=ui.BG,border_color=ui.LINE,border_width=1,text_color=ui.TEXT)
+        self.entry.grid(row=1,column=0,sticky='ew',padx=(16,8),pady=(0,16));self.entry.bind('<Return>',lambda event:self.load_link())
+        self.quality=ui.combo(links,['빠르게 (3)','표준 (4)','최대 (5)'],'표준 (4)',width=116)
+        self.quality.grid(row=1,column=1,padx=8,pady=(0,16))
+        self.load_button=ui.button(links,'링크로 불러오기',self.load_link,width=150);self.load_button.grid(row=1,column=2,padx=(8,16),pady=(0,16))
+        body=ctk.CTkFrame(outer,fg_color='transparent');body.grid(row=2,column=0,sticky='nsew');body.columnconfigure(0,weight=1);body.rowconfigure(0,weight=1)
+        workspace=ctk.CTkFrame(body,fg_color='transparent');workspace.grid(row=0,column=0,sticky='nsew',padx=(0,16));workspace.columnconfigure(0,weight=1);workspace.rowconfigure(0,weight=3);workspace.rowconfigure(1,weight=2)
+        overview=ctk.CTkFrame(workspace,fg_color=ui.SURFACE,corner_radius=16);overview.grid(row=0,column=0,sticky='nsew',pady=(0,12));overview.columnconfigure(0,weight=1);overview.rowconfigure(2,weight=1)
+        ui.label(overview,'01   원본에서 영역 선택',size=15,bold=True).grid(row=0,column=0,sticky='w',padx=16,pady=(12,4))
+        ui.label(overview,'드래그로 선택 · 박스 안에서 이동 · 모서리로 크기 조절',size=12,muted=True).grid(row=1,column=0,sticky='w',padx=16,pady=(0,4))
+        self.reset_button=ui.button(overview,'다시 선택',lambda:self.canvas.reset(),width=88);self.reset_button.grid(row=0,column=1,rowspan=2,padx=16,pady=8)
+        self.canvas=SelectionCanvas(overview,self.selection_changed);self.canvas.grid(row=2,column=0,columnspan=2,sticky='nsew',padx=12,pady=4)
+        options=ctk.CTkFrame(overview,fg_color='transparent');options.grid(row=3,column=0,columnspan=2,sticky='ew',padx=16,pady=(4,12));options.columnconfigure(1,weight=1)
+        ui.label(options,'좌우 회전',size=12,muted=True).grid(row=0,column=0,padx=(0,12))
+        self.rotation=ctk.CTkSlider(options,from_=0,to=360,command=self.rotate,progress_color=ui.PRIMARY,button_color=ui.PRIMARY,button_hover_color=ui.PRIMARY_HOVER,fg_color=ui.LINE,height=18)
+        self.rotation.set(0);self.rotation.grid(row=0,column=1,sticky='ew')
+        self.rotation_label=ui.label(options,'0°',size=12,muted=True,width=42);self.rotation_label.grid(row=0,column=2,padx=(12,0))
+        preview_card=ctk.CTkFrame(workspace,fg_color=ui.SURFACE,corner_radius=16);preview_card.grid(row=1,column=0,sticky='nsew');preview_card.columnconfigure(0,weight=1);preview_card.rowconfigure(1,weight=1)
+        ui.label(preview_card,'02   저장될 사진 미리보기',size=15,bold=True).grid(row=0,column=0,sticky='w',padx=16,pady=(12,6))
+        self.preview=tk.Canvas(preview_card,bg=ui.VIEW,width=1,height=1,highlightthickness=0);self.preview.grid(row=1,column=0,sticky='nsew',padx=12,pady=(0,6))
         self.preview.bind('<Configure>',lambda event:self.draw_preview())
-        self.preview_image=None;self.preview_text='영역을 선택하면 보정 결과가 여기에 표시됩니다.'
-        paths=ttk.Frame(outer);paths.grid(row=8,column=0,sticky='ew',pady=(12,7));paths.columnconfigure(1,weight=1)
-        ttk.Label(paths,text='저장 폴더').grid(row=0,column=0,padx=(0,9));self.output=tk.StringVar(value=str(output or Path.home()/'Downloads'/'StreetView'))
-        self.output_entry=ttk.Entry(paths,textvariable=self.output);self.output_entry.grid(row=0,column=1,sticky='ew')
-        self.browse=ttk.Button(paths,text='변경',command=self.choose_folder);self.browse.grid(row=0,column=2,padx=8)
-        self.open_folder_button=ttk.Button(paths,text='저장 폴더 열기',command=self.open_folder,state='disabled');self.open_folder_button.grid(row=0,column=3)
-        ttk.Label(outer,text='박스 안 드래그: 이동 · 모서리: 크기 조절 · Shift+드래그: 새 영역 · 좌우 회전: 파노라마 이음새 이동',style='Muted.TLabel').grid(row=9,column=0,sticky='w')
+        self.preview_image=None;self.preview_text='위 파노라마에서 영역을 선택해 주세요.'
+        self.selection_info=tk.StringVar(value='파란 박스: 선택 영역   ·   주황 테두리: 실제 저장 범위')
+        ui.label(preview_card,textvariable=self.selection_info,size=12,muted=True,wraplength=700).grid(row=2,column=0,sticky='w',padx=16,pady=(0,12))
+        sidebar=ctk.CTkScrollableFrame(body,width=310,fg_color='transparent',corner_radius=0,scrollbar_button_color=ui.LINE,scrollbar_button_hover_color='#AFBAC8')
+        sidebar.grid(row=0,column=1,sticky='ns');sidebar.columnconfigure(0,weight=1)
+        tools=ctk.CTkFrame(sidebar,fg_color=ui.SURFACE,corner_radius=16);tools.grid(row=0,column=0,sticky='ew',pady=(0,12));tools.columnconfigure(0,weight=1)
+        ui.label(tools,'사진으로 저장',size=17,bold=True).grid(row=0,column=0,sticky='w',padx=20,pady=(14,2))
+        ui.label(tools,'선택한 영역만 보정해서 PNG 한 장으로',size=12,muted=True).grid(row=1,column=0,sticky='w',padx=20,pady=(0,12))
+        ui.label(tools,'화면비 프리셋',size=12,bold=True).grid(row=2,column=0,sticky='w',padx=20,pady=(0,4))
+        self.aspect=ui.combo(tools,list(ASPECTS),'16:9 · 와이드',self.change_aspect,width=268);self.aspect.grid(row=3,column=0,sticky='ew',padx=20,pady=(0,12))
+        ui.label(tools,'구도 보정',size=12,bold=True).grid(row=4,column=0,sticky='w',padx=20,pady=(0,4))
+        self.projection=ui.combo(tools,list(PROJECTIONS),'일반 사진 · 직선 유지',lambda value:self.selection_changed());self.projection.grid(row=5,column=0,sticky='ew',padx=20,pady=(0,12))
+        ui.label(tools,'최대 너비',size=12,bold=True).grid(row=6,column=0,sticky='w',padx=20,pady=(0,4))
+        self.width=ui.combo(tools,['1920px','3840px','원본 세부 유지'],'3840px',lambda value:self.selection_changed());self.width.grid(row=7,column=0,sticky='ew',padx=20,pady=(0,12))
+        self.save_photo=ui.button(tools,'선택 영역 사진 저장',self.save_clip,primary=True,state='disabled');self.save_photo.grid(row=8,column=0,sticky='ew',padx=20,pady=(0,20))
+        maps=ctk.CTkFrame(sidebar,fg_color=ui.SURFACE,corner_radius=16);maps.grid(row=1,column=0,sticky='ew');maps.columnconfigure(0,weight=1)
+        ui.label(maps,'전체 맵 저장',size=17,bold=True).grid(row=0,column=0,sticky='w',padx=20,pady=(18,2))
+        ui.label(maps,'선택 영역과 별개로 원본 360° 전체 사용',size=12,muted=True).grid(row=1,column=0,sticky='w',padx=20,pady=(0,12))
+        self.map_type=ui.MapChoice(maps,self.change_map_type)
+        self.map_type.set('큐브맵 6면');self.map_type.grid(row=2,column=0,sticky='ew',padx=20,pady=(0,12))
+        self.map_settings=ctk.CTkFrame(maps,fg_color='transparent');self.map_settings.grid(row=3,column=0,sticky='ew',padx=20);self.map_settings.columnconfigure(1,weight=1)
+        self.map_setting_label=ui.label(self.map_settings,'한 면 크기',size=12,bold=True);self.map_setting_label.grid(row=0,column=0,padx=(0,12))
+        self.cube_size=ui.combo(self.map_settings,['1024px','1280px','2048px'],'1280px',width=152);self.cube_size.grid(row=0,column=1,sticky='ew')
+        self.map_format=ui.combo(self.map_settings,['PNG · 원본 색상','HDR · 선형 RGB'],'PNG · 원본 색상',lambda value:self.change_map_type(),width=152)
+        self.map_help=ui.label(maps,'정면 · 우 · 후면 · 좌 · 위 · 아래\n90° 정사각형 PNG 6장을 저장해요.',size=12,muted=True,justify='left',wraplength=268,height=50)
+        self.map_help.grid(row=4,column=0,sticky='w',padx=20,pady=(8,12))
+        self.save_cube=ui.button(maps,'큐브맵 6면 저장',self.save_cubemap,state='disabled');self.save_cube.grid(row=5,column=0,sticky='ew',padx=20,pady=(0,20))
+        paths=ctk.CTkFrame(outer,fg_color=ui.SURFACE,corner_radius=12);paths.grid(row=3,column=0,sticky='ew',pady=(16,10));paths.columnconfigure(1,weight=1)
+        ui.label(paths,'저장 위치',size=12,bold=True).grid(row=0,column=0,padx=16,pady=12)
+        self.output=tk.StringVar(value=str(output or Path.home()/'Downloads'/'StreetView'))
+        self.output_entry=ctk.CTkEntry(paths,textvariable=self.output,height=38,font=ui.font(12),fg_color=ui.BG,border_width=0,text_color=ui.MUTED);self.output_entry.grid(row=0,column=1,sticky='ew')
+        self.browse=ui.button(paths,'변경',self.choose_folder,width=64);self.browse.grid(row=0,column=2,padx=8)
+        self.open_folder_button=ui.button(paths,'저장 폴더 열기',self.open_folder,width=130,state='disabled');self.open_folder_button.grid(row=0,column=3,padx=(0,12))
+        self.status=tk.StringVar(value='링크를 불러온 뒤, 원본 위에서 원하는 부분을 선택하세요.')
+        ui.label(outer,textvariable=self.status,size=12,muted=True).grid(row=4,column=0,sticky='w',pady=(0,6))
+        style=ttk.Style();style.theme_use('clam');style.configure('Studio.Horizontal.TProgressbar',troughcolor=ui.BG,background=ui.PRIMARY,borderwidth=0,lightcolor=ui.PRIMARY,darkcolor=ui.PRIMARY)
+        self.bar=ttk.Progressbar(outer,maximum=100,style='Studio.Horizontal.TProgressbar',length=4);self.bar.grid(row=5,column=0,sticky='ew')
         root.after(100,self.poll)
         if initial_image:root.after(200,lambda:self.load_local(initial_image))
 
@@ -92,7 +115,8 @@ class App:
     def set_busy(self,busy):
         self.busy=busy;self.canvas.enabled=not busy
         for widget in [self.entry,self.load_button,self.browse,self.output_entry,self.rotation,self.reset_button]:widget.configure(state='disabled' if busy else 'normal')
-        for widget in [self.aspect,self.projection,self.width,self.quality,self.cube_size]:widget.configure(state='disabled' if busy else 'readonly')
+        for widget in [self.aspect,self.projection,self.width,self.quality,self.cube_size,self.map_format]:widget.configure(state='disabled' if busy else 'readonly')
+        self.map_type.configure(state='disabled' if busy else 'normal')
         self.save_photo.configure(state='normal' if self.frame and self.preview_ready and not busy else 'disabled')
         self.save_cube.configure(state='normal' if self.image and not busy else 'disabled')
         self.open_folder_button.configure(state='normal' if self.last_folder and not busy else 'disabled')
@@ -122,6 +146,18 @@ class App:
         if hasattr(self,'canvas'):self.canvas.set_offset(float(value)/360)
 
     def change_aspect(self,event=None):self.canvas.set_aspect(ASPECTS[self.aspect.get()])
+
+    def change_map_type(self,value=None):
+        environment=self.map_type.get()=='360° 환경맵'
+        self.cube_size.grid_remove();self.map_format.grid_remove()
+        if environment:
+            self.map_format.grid(row=0,column=1,sticky='ew');self.map_setting_label.configure(text='파일 형식')
+            hdr=self.map_format.get().startswith('HDR')
+            self.map_help.configure(text='2:1 파노라마 한 장 · 원본 해상도 유지\n'+('HDR 형식이며, 원본의 밝기 정보는 늘어나지 않아요.' if hdr else 'HDRI처럼 환경 배경으로 사용할 수 있어요.'))
+        else:
+            self.cube_size.grid();self.map_setting_label.configure(text='한 면 크기')
+            self.map_help.configure(text='정면 · 우 · 후면 · 좌 · 위 · 아래\n90° 정사각형 PNG 6장을 저장해요.')
+        self.save_cube.configure(text='360° 환경맵 저장' if environment else '큐브맵 6면 저장')
 
     def max_width(self):return {'1920px':1920,'3840px':3840,'원본 세부 유지':8192}[self.width.get()]
 
@@ -163,7 +199,7 @@ class App:
         if self.preview_image:
             image=self.preview_image.copy();image.thumbnail((max(1,w-20),max(1,h-20)),Image.Resampling.LANCZOS)
             self.preview_photo=ImageTk.PhotoImage(image);self.preview.create_image(w/2,h/2,image=self.preview_photo)
-        else:self.preview.create_text(w/2,h/2,text=self.preview_text,fill='#abc1d6',width=max(100,w-40),justify='center',font=('맑은 고딕',11))
+        else:self.preview.create_text(w/2,h/2,text=self.preview_text,fill=ui.MUTED,width=max(100,w-40),justify='center',font=('맑은 고딕',11))
 
     def save_clip(self):
         if self.frame is None or not self.preview_ready or self.busy:return
@@ -175,7 +211,9 @@ class App:
         if self.image is None or self.busy:return
         size=int(self.cube_size.get()[:-2]);output=self.output.get().strip()
         if not output:messagebox.showinfo('저장 폴더','저장 폴더를 선택하세요.',parent=self.root);return
-        self.start_worker(lambda:('saved',save_export(self.image,self.source,output,cube_size=size,progress=self.progress,cancel=self.cancel)))
+        map_type='environment' if self.map_type.get()=='360° 환경맵' else 'cube'
+        map_format='hdr' if self.map_format.get().startswith('HDR') else 'png'
+        self.start_worker(lambda:('saved',save_export(self.image,self.source,output,cube_size=size,map_type=map_type,map_format=map_format,progress=self.progress,cancel=self.cancel)))
 
     def poll(self):
         try:
@@ -184,7 +222,7 @@ class App:
                 if kind=='progress':
                     stage,done,total,text=value;self.status.set(text)
                     if stage=='download':self.bar['value']=5+90*done/max(total,1)
-                    elif stage=='cube':self.bar['value']=100*done/max(total,1)
+                    elif stage in {'cube','environment'}:self.bar['value']=100*done/max(total,1)
                     elif stage=='save':self.bar['value']=15
                 elif kind=='loaded':
                     if self.image:self.image.close()
@@ -194,7 +232,8 @@ class App:
                     self.status.set(f"불러옴 · {self.source.get('date') or '촬영일 미상'} · {self.image.width} × {self.image.height}px · 영역을 선택하세요.")
                 elif kind=='saved':
                     self.last_folder,metadata=value;self.set_busy(False);self.bar['value']=100
-                    self.status.set(f"사진 저장 완료 · {metadata['width']} × {metadata['height']}px" if 'projection' in metadata else '큐브맵 6면 저장 완료')
+                    if metadata.get('export_type')=='environment':self.status.set(f"360° 환경맵 저장 완료 · {metadata['format'].upper()} · {metadata['width']} × {metadata['height']}px")
+                    else:self.status.set(f"사진 저장 완료 · {metadata['width']} × {metadata['height']}px" if 'projection' in metadata else '큐브맵 6면 저장 완료')
                 elif kind=='preview':
                     generation,image=value
                     if generation==self.preview_generation:
@@ -224,4 +263,5 @@ def launch(url='',output=None,image=None):
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError,OSError):pass
-    root=tk.Tk();App(root,url,output,image);root.mainloop()
+    ctk.set_appearance_mode('light');ctk.set_default_color_theme('blue')
+    root=ctk.CTk();App(root,url,output,image);root.mainloop()

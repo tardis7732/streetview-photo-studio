@@ -18,7 +18,7 @@ from PIL import Image
 import requests
 
 
-VERSION = '2.1.0'
+VERSION = '3.0.0'
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36',
            'Referer': 'https://www.google.com/maps/', 'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8'}
 ROTATIONS = {

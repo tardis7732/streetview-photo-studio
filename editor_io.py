@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from downloader import check_cancel,export_cube
+from environment_map import export_environment
 from projection import render,report
 
 
@@ -32,10 +33,11 @@ def read_image(path):
     return image,manifest
 
 
-def save_export(image,source,output,*,frame=None,max_width=3840,cube_size=1280,progress=lambda *args:None,cancel=None):
+def save_export(image,source,output,*,frame=None,max_width=3840,cube_size=1280,map_type='cube',map_format='png',progress=lambda *args:None,cancel=None):
     cancel=cancel or threading.Event();check_cancel(cancel)
+    if map_type not in {'cube','environment'}:raise ValueError('전체 맵 저장 방식을 다시 선택하세요.')
     root=Path(output).expanduser().resolve();root.mkdir(parents=True,exist_ok=True)
-    kind='Photo' if frame else 'Cubemap'
+    kind='Photo' if frame else ('Environment' if map_type=='environment' else 'Cubemap')
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     target=root/f'{kind}_{stamp}_{uuid.uuid4().hex[:8]}'
     staging=root/('.partial_'+target.name);staging.mkdir()
@@ -48,12 +50,16 @@ def save_export(image,source,output,*,frame=None,max_width=3840,cube_size=1280,p
             check_cancel(cancel);photo.save(staging/'photo.png');photo.close()
             metadata=dict(source=metadata,**report(frame,width,height))
             (staging/'photo.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
+        elif map_type=='environment':
+            result=export_environment(image,staging,map_format,progress,cancel)
+            metadata=dict(source=metadata,**result)
+            (staging/'manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
         else:
             if cube_size not in {1024,1280,2048}:raise ValueError('큐브 한 면 크기를 다시 선택하세요.')
             folder=staging/'cubemap';folder.mkdir()
             frames=export_cube(image,folder,cube_size,progress,cancel)
             for f in frames:f['pano_id']=source.get('pano_id','local')
-            metadata.update(frames=frames,cube_size=cube_size,cube_fov_degrees=90)
+            metadata.update(export_type='cube',frames=frames,cube_size=cube_size,cube_fov_degrees=90)
             (staging/'manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
         check_cancel(cancel);staging.rename(target)
         return target,metadata
