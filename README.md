@@ -1,10 +1,12 @@
 # Street View Photo Studio
 
+[한국어](README.md) · [English](README.en.md)
+
 **구글 스트리트뷰 링크 하나로, 원하는 부분만 골라 사진으로 저장하는 Windows 프로그램입니다.**
 
 파노라마를 불러오고 사각형으로 영역을 선택하면, 화면비에 맞춘 보정 결과를 미리 확인하고 PNG로 저장할 수 있습니다. 하단 **전체 맵 저장**에서는 **큐브맵 6면**과 **360° 환경맵 한 장**을 선택할 수 있습니다.
 
-**현재 배포: 3.0.0** · [Windows 실행 파일 다운로드](https://github.com/tardis7732/streetview-photo-studio/releases/latest/download/StreetViewPhotoStudio.exe) · [릴리스와 파일 목록](https://github.com/tardis7732/streetview-photo-studio/releases/latest)
+**현재 배포: 3.1.0** · [Windows 실행 파일 다운로드](https://github.com/tardis7732/streetview-photo-studio/releases/latest/download/StreetViewPhotoStudio.exe) · [릴리스와 파일 목록](https://github.com/tardis7732/streetview-photo-studio/releases/latest)
 
 밝은 배경, 둥근 카드와 파란 버튼으로 편집 화면을 정리했습니다. 왼쪽에서 원본과 보정 결과를 보고, 오른쪽에서 사진 옵션과 전체 맵 형식을 설정합니다. 창 높이가 작으면 오른쪽 설정 영역을 스크롤할 수 있습니다.
 
@@ -22,6 +24,14 @@
 
 > 일반 지도의 장소 링크에는 촬영 ID가 없을 수 있습니다. 스트리트뷰에 들어간 뒤 복사한 주소를 사용하세요. URL에 지정된 촬영본만 사용하며, 다른 날짜나 근처 지점으로 바꾸지 않습니다.
 
+## 한국어 / English 전환
+
+오른쪽 위 **설정 / Settings** → **언어 / Language**에서 **한국어** 또는 **English**를 선택하세요. 화면에 즉시 적용되며, 불러온 원본·선택 영역·화면비·보정 방식·저장 형식은 유지됩니다.
+
+버튼, 드롭다운, 빈 화면 안내, 진행 상태, 앱의 오류 메시지를 함께 전환합니다. 언어 선택은 사용자 설정 파일 `%LOCALAPPDATA%/StreetViewPhotoStudio/settings.json`에 저장되어 다음 실행에도 유지됩니다. Windows 기본 파일 선택 창의 버튼은 운영체제 언어를 따릅니다.
+
+![한국어와 영어를 고르는 설정 화면](docs/screenshots/06-language-settings.png)
+
 ## 어떤 보정 옵션을 고르면 되나요?
 
 | 옵션 | 특징 | 선택 가능한 가로 범위 |
@@ -32,8 +42,6 @@
 
 **덜 과장된 일반 사진은 60–90° 정도**, 길게 펼친 사진은 **가로로 길게 · 원통형**으로 시작하면 편합니다. 원통형도 출력은 선택한 화면비의 PNG 한 장이며, 360° 전체 이미지 저장이 아닙니다.
 
-![약 271도 범위를 2.5대1 사진으로 펼치는 원통형 모드](docs/screenshots/02-wide-cylindrical.png)
-
 넓은 시야를 평면에 펼칠 때 직선, 가장자리 비율, 넓은 화각을 모두 완벽하게 유지할 수는 없습니다. 미리보기를 보면서 영역과 보정 방식을 조정하세요.
 
 ## 화면비 프리셋
@@ -41,8 +49,6 @@
 **1:1 · 4:3 · 3:2 · 16:9 · 2:1 · 2.35:1 · 2.5:1**
 
 프리셋을 고르면 선택 박스가 그 비율을 따르고, 저장 파일도 정수 픽셀로 정확한 비율을 맞춥니다.
-
-![화면비 프리셋 7개](docs/screenshots/03-aspect-presets.png)
 
 ## 영역 선택과 미리보기
 
@@ -169,7 +175,7 @@ python -m pytest -q
 
 빌드 결과는 `dist/StreetViewPhotoStudio.exe`입니다. 배포 EXE의 SHA256은 릴리스의 `SHA256SUMS.txt`로 확인할 수 있습니다.
 
-현재 소스의 테스트 **45개 통과**: 기존 링크·촬영 ID·큐브 방향·보정 범위 검증에 환경맵의 원본 픽셀 보존, HDR 디코딩과 방향·색상, 반복 저장, 오류·취소 정리를 추가했습니다. 새 GUI에서 사진과 큐브맵 6면, 8192×4096 PNG·HDR 환경맵 저장을 확인했습니다. HDR은 별도 OpenCV 디코더로 읽어 방향과 선형 RGB를 검증했습니다. GUI 검증은 Python 소스 실행으로 진행하며, 배포 EXE는 빌드와 포함 모듈·버전을 확인합니다.
+현재 소스의 테스트 **55개 통과**: 링크·촬영 ID·큐브 방향·보정 범위·환경맵의 픽셀 보존과 HDR 디코딩에 더해, 번역 메시지·중첩 오류·언어 설정 저장·손상된 설정 파일·저장 실패 시 복구를 검증합니다. GUI에서는 언어 전환과 선택 영역 유지, 사진·큐브맵 6면·8192×4096 PNG/HDR 환경맵 저장을 확인합니다. HDR은 별도 OpenCV 디코더로 방향과 선형 RGB를 검증했습니다. GUI 검증은 소스 실행으로 진행하며, 배포 EXE는 빌드와 포함 모듈·버전을 확인합니다.
 
 ## 출처
 

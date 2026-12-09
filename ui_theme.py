@@ -27,20 +27,43 @@ def button(parent,text,command,*,primary=False,**kwargs):
         text_color='white' if primary else PRIMARY,text_color_disabled='#67758A',**kwargs)
 
 
-def combo(parent,values,value,command=None,**kwargs):
-    widget=ctk.CTkComboBox(parent,values=values,state='readonly',height=38,corner_radius=9,font=font(),
+def combo(parent,values,value,command=None,locale=None,**kwargs):
+    kind=LocalizedCombo if locale else ctk.CTkComboBox
+    extra={'locale':locale} if locale else {}
+    widget=kind(parent,values=values,state='readonly',height=38,corner_radius=9,font=font(),
         dropdown_font=font(),fg_color=SURFACE,text_color=TEXT,border_color=LINE,border_width=1,
         button_color=BG,button_hover_color='#E1E6ED',dropdown_fg_color=SURFACE,dropdown_text_color=TEXT,
-        dropdown_hover_color=TINT,command=command,**kwargs)
+        dropdown_hover_color=TINT,command=command,**extra,**kwargs)
     widget.set(value)
     return widget
 
 
+class LocalizedCombo(ctk.CTkComboBox):
+    """Display translated labels while keeping stable values for application logic."""
+    def __init__(self,parent,*,values,locale,command=None,**kwargs):
+        self.locale=locale;self.choices=list(values);self.on_select=command
+        self.reverse={locale.text(v):v for v in values}
+        super().__init__(parent,values=list(self.reverse),command=self.selected,**kwargs)
+        locale.listeners.append(self.refresh_language)
+
+    def selected(self,value):
+        if self.on_select:self.on_select(self.reverse.get(value,value))
+
+    def get(self):
+        value=super().get();return self.reverse.get(value,value)
+
+    def set(self,value):super().set(self.locale.text(value))
+
+    def refresh_language(self):
+        value=self.get();self.reverse={self.locale.text(v):v for v in self.choices}
+        self.configure(values=list(self.reverse));self.set(value)
+
+
 class MapChoice(ctk.CTkFrame):
-    """Two explicit, keyboard-focusable export choices with native radio state."""
-    def __init__(self,parent,command):
+    """Two explicit export choices with a stable radio selection."""
+    def __init__(self,parent,command,locale=None):
         super().__init__(parent,fg_color=BG,corner_radius=10)
-        self.value=tk.StringVar(value='큐브맵 6면');self.buttons=[]
+        self.value=tk.StringVar(value='큐브맵 6면');self.buttons=[];self.locale=locale
         for column,text in enumerate(['큐브맵 6면','360° 환경맵']):
             self.columnconfigure(column,weight=1)
             radio=ctk.CTkRadioButton(self,text=text,value=text,variable=self.value,
@@ -48,6 +71,10 @@ class MapChoice(ctk.CTkFrame):
                 text_color_disabled=MUTED,fg_color=PRIMARY,hover_color=PRIMARY_HOVER,border_color=MUTED,
                 radiobutton_width=18,radiobutton_height=18,border_width_unchecked=2,width=110,height=38)
             radio.grid(row=0,column=column,padx=8,pady=4);self.buttons.append(radio)
+        if locale:locale.listeners.append(self.refresh_language);self.refresh_language()
+
+    def refresh_language(self):
+        for radio,text in zip(self.buttons,['큐브맵 6면','360° 환경맵']):radio.configure(text=self.locale.text(text))
 
     def get(self):return self.value.get()
 

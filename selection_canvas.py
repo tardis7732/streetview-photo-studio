@@ -5,9 +5,9 @@ import ui_theme as ui
 
 
 class SelectionCanvas(tk.Canvas):
-    def __init__(self,parent,on_change):
+    def __init__(self,parent,on_change,translator=lambda text:text):
         super().__init__(parent,bg=ui.VIEW,width=1,height=1,highlightthickness=2,highlightbackground=ui.VIEW,highlightcolor=ui.PRIMARY,cursor='crosshair',takefocus=True)
-        self.on_change=on_change;self.source=None;self.selection=None;self.offset=0.;self.aspect=16/9
+        self.on_change=on_change;self.tr=translator;self.source=None;self.selection=None;self.offset=0.;self.aspect=16/9
         self.photo=None;self.box=(0,0,1,1);self.gesture=None;self.footprint=None;self.enabled=True
         self.display=None;self.dim_photo=None;self.selected_photo=None;self.base_item=None
         self.bind('<Configure>',lambda event:self.redraw())
@@ -51,7 +51,7 @@ class SelectionCanvas(tk.Canvas):
         self.delete('all')
         cw,ch=max(2,self.winfo_width()),max(2,self.winfo_height())
         if self.source is None:
-            self.create_text(cw/2,ch/2,text='스트리트뷰 링크를 불러오면\n여기에 원본 파노라마가 펼쳐져요.',fill=ui.MUTED,justify='center',font=('맑은 고딕',12));return
+            self.create_text(cw/2,ch/2,text=self.tr('스트리트뷰 링크를 불러오면\n여기에 원본 파노라마가 펼쳐져요.'),fill=ui.MUTED,justify='center',font=('맑은 고딕',12));return
         width=min(cw-24,(ch-24)*2);height=width/2
         x,y=(cw-width)/2,(ch-height)/2;self.box=(x,y,width,height)
         image=self.source.resize((max(1,round(width)),max(1,round(height))),Image.Resampling.LANCZOS)

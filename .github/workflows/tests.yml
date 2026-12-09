@@ -13,4 +13,4 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: python -m compileall -q app.py downloader.py editor_io.py environment_map.py projection.py selection_canvas.py ui_theme.py main.py
+      - run: python -m compileall -q app.py downloader.py editor_io.py environment_map.py projection.py selection_canvas.py ui_theme.py localization.py main.py

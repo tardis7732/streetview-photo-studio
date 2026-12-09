@@ -8,3 +8,14 @@
 - 소스 저장소에는 데모용 원본 파노라마, 수집 결과, 개인 로컬 경로, 접속 비밀번호, SSH 설정, 가중치, 가우시안 모델을 포함하지 않습니다. 문서용 UI 캡처만 포함합니다.
 
 이 프로젝트 자체의 별도 재배포 라이선스는 아직 지정하지 않았습니다.
+
+## English
+
+- Panorama metadata and tile URLs use [streetlevel 0.13.0](https://github.com/sk-zk/streetlevel). Each third-party project retains its own license.
+- Image processing uses NumPy and Pillow; networking uses requests. The desktop UI uses CustomTkinter 5.2.2, darkdetect, and Python's Tkinter/Tcl/Tk. Windows packaging uses PyInstaller.
+- UI guidance references [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). No imagery is uploaded to a generation service.
+- Bundled third-party notices are collected in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt); they do not change those components' licenses.
+- Documentation screenshots show the actual application. Street View imagery and capture information belong to Google and the applicable providers. This repository grants no rights to that imagery.
+- The source repository includes documentation screenshots, but excludes source panoramas, collected datasets, personal paths, credentials, SSH configuration, weights, and Gaussian models.
+
+A separate redistribution license for this application itself has not yet been specified.
